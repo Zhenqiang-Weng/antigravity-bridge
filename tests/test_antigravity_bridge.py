@@ -297,10 +297,17 @@ def test_client_config_install_idempotent_toml_comments_and_escaping(tmp_path: P
         command='/path/with "quotes" and spaces/antigravity-bridge-mcp',
         args=["--config", "/tmp/my cfg.json"],
     )
-    import tomllib
-
-    parsed = tomllib.loads(snippet)
-    assert parsed["mcp_servers"]["antigravity-bridge"]["command"] == '/path/with "quotes" and spaces/antigravity-bridge-mcp'
+    assert r'command = "/path/with \"quotes\" and spaces/antigravity-bridge-mcp"' in snippet
+    try:
+        import tomllib
+    except ImportError:  # Python 3.10
+        tomllib = None  # type: ignore[assignment]
+    if tomllib is not None:
+        parsed = tomllib.loads(snippet)
+        assert (
+            parsed["mcp_servers"]["antigravity-bridge"]["command"]
+            == '/path/with "quotes" and spaces/antigravity-bridge-mcp'
+        )
 
     # Codex TOML merge preserves comments & existing servers
     codex_toml = tmp_path / "config.toml"
