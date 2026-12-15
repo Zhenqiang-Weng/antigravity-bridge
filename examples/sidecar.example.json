@@ -1,0 +1,7 @@
+{
+  "display_name": "Antigravity Bridge",
+  "description": "Local Unix-socket bridge exposing running Antigravity sessions and agentapi messaging to local MCP tools.",
+  "command": "antigravity-bridge-sidecar",
+  "args": [],
+  "restart_policy": "always"
+}

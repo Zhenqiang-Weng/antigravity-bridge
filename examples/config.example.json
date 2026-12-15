@@ -1,0 +1,10 @@
+{
+  "bridge_home": "~/.local/share/antigravity-bridge",
+  "gemini_dir": "~/.gemini",
+  "client_timeout_s": 30.0,
+  "send_timeout_s": 60.0,
+  "max_rpc_bytes": 16777216,
+  "default_sender": "local-agent",
+  "default_list_limit": 25,
+  "default_max_chars_per_message": 2000
+}

@@ -1,0 +1,59 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "antigravity-bridge"
+version = "0.2.0"
+description = "Local Unix-socket sidecar, zero-dependency stdio MCP server, and CLI bridging Antigravity sessions and agentapi messaging to local AI coding agents."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [
+    { name = "Zhenqiang Weng" },
+]
+keywords = ["mcp", "antigravity", "sidecar", "codex", "opencode", "claude-code", "agent-interop"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/Zhenqiang-Weng/antigravity-bridge"
+Repository = "https://github.com/Zhenqiang-Weng/antigravity-bridge"
+Issues = "https://github.com/Zhenqiang-Weng/antigravity-bridge/issues"
+
+[project.scripts]
+antigravity-bridge = "antigravity_bridge.cli:main"
+antigravity-bridge-mcp = "antigravity_bridge.mcp_server:main"
+antigravity-bridge-sidecar = "antigravity_bridge.daemon:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/antigravity_bridge"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "B", "UP"]
+ignore = ["E501"]
