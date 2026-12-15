@@ -4,6 +4,8 @@
 
 [English](README.md) | [中文](README_zh.md)
 
+![antigravity-bridge](docs/social-preview.png)
+
 **Let Codex CLI, Claude Code, Cursor, OpenCode, or local scripts inspect your running Google Antigravity sessions, read transcripts, and send follow-up messages — with zero third-party runtime dependencies.**
 
 ## Who This Is For

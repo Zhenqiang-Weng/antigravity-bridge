@@ -2,6 +2,8 @@
 
 [English](README.md) | [中文](README_zh.md)
 
+![antigravity-bridge](docs/social-preview.png)
+
 **零第三方运行时依赖的本地 Unix-Socket Sidecar + Stdio MCP Server + CLI，让 Codex CLI、Claude Code、Cursor、OpenCode 或本地脚本直接查看正在运行的 Google Antigravity 会话、读取对话进度并发送消息。**
 
 ## 60 秒快速上手
