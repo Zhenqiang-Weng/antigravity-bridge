@@ -85,15 +85,16 @@ class AntigravityLocalClient:
     def _resolve_agentapi(cfg: BridgeConfig) -> str:
         if cfg.agentapi_bin:
             candidate = Path(cfg.agentapi_bin).expanduser()
-            if candidate.is_file():
+            if candidate.is_file() and os.access(candidate, os.X_OK):
                 return str(candidate)
             found_explicit = shutil.which(cfg.agentapi_bin)
-            if found_explicit:
+            if found_explicit and os.access(found_explicit, os.X_OK):
                 return found_explicit
+            return ""
         found = shutil.which("agentapi")
-        if found:
+        if found and os.access(found, os.X_OK):
             return found
-        if cfg.default_agentapi_bin.exists():
+        if cfg.default_agentapi_bin.is_file() and os.access(cfg.default_agentapi_bin, os.X_OK):
             return str(cfg.default_agentapi_bin)
         return ""
 
@@ -101,7 +102,7 @@ class AntigravityLocalClient:
         return bool(self.ls_address and self.csrf_token)
 
     def _call_conversation_service(
-        self, method: str, payload: dict[str, Any], timeout: float = 15.0
+        self, method: str, payload: dict[str, Any], timeout: float | None = None
     ) -> dict[str, Any]:
         if not self.ls_address or not self.csrf_token:
             raise RuntimeError(
@@ -120,8 +121,10 @@ class AntigravityLocalClient:
                 "x-antigravity-csrf-token": self.csrf_token,
             },
         )
+        eff_timeout = timeout if timeout is not None else self.config.client_timeout_s
+        open_kwargs: dict[str, Any] = {"timeout": eff_timeout} if eff_timeout is not None else {}
         try:
-            with self._no_proxy_opener.open(req, timeout=timeout) as resp:
+            with self._no_proxy_opener.open(req, **open_kwargs) as resp:
                 raw = resp.read().decode("utf-8", errors="replace")
                 return json.loads(raw) if raw.strip() else {}
         except urllib.error.HTTPError as exc:
@@ -134,17 +137,18 @@ class AntigravityLocalClient:
         except urllib.error.URLError as exc:
             raise RuntimeError(f"ConversationService/{method} connection failed: {exc.reason}") from exc
 
-    def _run_agentapi(self, args: list[str], timeout: float = 45.0) -> tuple[int, str, str]:
+    def _run_agentapi(self, args: list[str], timeout: float | None = None) -> tuple[int, str, str]:
         if not self.agentapi_bin:
             raise RuntimeError(
                 "`agentapi` binary was not found on PATH, ANTIGRAVITY_AGENTAPI_BIN, "
                 f"or {self.config.default_agentapi_bin}."
             )
+        eff_timeout = timeout if timeout is not None else self.config.send_timeout_s
         proc = subprocess.run(
             [self.agentapi_bin, *args],
             capture_output=True,
             text=True,
-            timeout=timeout,
+            timeout=eff_timeout,
             check=False,
         )
         return proc.returncode, proc.stdout.strip(), proc.stderr.strip()
@@ -611,7 +615,7 @@ class AntigravityLocalClient:
             args.append(f"--title={effective_title}")
 
         args.extend([cid, content])
-        rc, out, err = self._run_agentapi(args, timeout=45.0)
+        rc, out, err = self._run_agentapi(args)
         if rc != 0:
             raise RuntimeError(
                 f"agentapi send-message failed (exit {rc}): {err or out or 'unknown error'}"
@@ -659,7 +663,7 @@ class AntigravityLocalClient:
         if prompt and prompt.strip():
             req["prompt"] = [{"text": prompt.strip()}]
 
-        raw = self._call_conversation_service("CreateConversation", req, timeout=30.0)
+        raw = self._call_conversation_service("CreateConversation", req, timeout=self.config.send_timeout_s)
         conv_obj = raw.get("conversation") if isinstance(raw.get("conversation"), dict) else raw
         proj_map = self._project_map()
         session = self._format_conversation(conv_obj, proj_map, time.time())
@@ -710,12 +714,16 @@ class AntigravityLocalClient:
             k for k in os.environ.keys() if k.startswith(("ANTIGRAVITY_", "AGY_"))
         )
         info: dict[str, Any] = {
-            "ok": True,
+            "ok": False,
+            "status": "degraded",
+            "sidecar_running": True,
+            "bridge_reachable": True,
             "pid": os.getpid(),
             "ls_version": self.ls_version or None,
             "has_ls_address": bool(self.ls_address),
             "has_csrf_token": bool(self.csrf_token),
             "agentapi_available": bool(self.agentapi_bin),
+            "messaging_ready": bool(self.agentapi_bin),
             "agentapi_bin": self.agentapi_bin or None,
             "project_count": len(self.list_projects()),
             "antigravity_env_keys": env_keys,
@@ -726,9 +734,18 @@ class AntigravityLocalClient:
                 info["conversation_service_reachable"] = True
                 info["running_sessions_count"] = res["running_count"]
                 info["recent_sessions_scanned"] = res["total_scanned"]
+                info["ok"] = True
+                info["status"] = "ready"
             except Exception as exc:
                 info["conversation_service_reachable"] = False
                 info["conversation_service_error"] = str(exc)
+                info["next_action"] = (
+                    "Restart the Antigravity desktop app so the sidecar receives a fresh ConversationService endpoint."
+                )
         else:
             info["conversation_service_reachable"] = False
+            info["next_action"] = (
+                "Launch the sidecar through Antigravity (not standalone) so ANTIGRAVITY_LS_ADDRESS and "
+                "ANTIGRAVITY_CSRF_TOKEN are injected automatically."
+            )
         return info

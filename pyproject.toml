@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "antigravity-bridge"
-version = "0.2.0"
+version = "0.3.0"
 description = "Local Unix-socket sidecar, zero-dependency stdio MCP server, and CLI bridging Antigravity sessions and agentapi messaging to local AI coding agents."
 readme = "README.md"
 license = { file = "LICENSE" }

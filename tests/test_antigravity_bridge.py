@@ -17,6 +17,11 @@ import pytest
 from antigravity_bridge.agy_client import AntigravityLocalClient
 from antigravity_bridge.cli import main as cli_main
 from antigravity_bridge.client import call_bridge
+from antigravity_bridge.client_config import (
+    install_mcp_client,
+    render_snippet,
+    uninstall_mcp_client,
+)
 from antigravity_bridge.config import (
     init_config,
     load_config,
@@ -35,7 +40,11 @@ def test_config_precedence_and_mutations(tmp_path: Path, monkeypatch: pytest.Mon
     init_config(cfg_file)
     assert cfg_file.is_file()
 
-    # Overwriting without force fails
+    # Defaults have no forced timeout cap
+    cfg_default = load_config(cfg_file)
+    assert cfg_default.client_timeout_s is None
+    assert cfg_default.send_timeout_s is None
+
     with pytest.raises(FileExistsError):
         init_config(cfg_file, force=False)
 
@@ -44,6 +53,10 @@ def test_config_precedence_and_mutations(tmp_path: Path, monkeypatch: pytest.Mon
     cfg = load_config(cfg_file)
     assert cfg.default_sender == "codex"
     assert cfg.client_timeout_s == 42.5
+
+    # Resetting timeout back to null works
+    set_config_value("client_timeout_s", "null", cfg_file)
+    assert load_config(cfg_file).client_timeout_s is None
 
     # Environment overrides config file
     monkeypatch.setenv("ANTIGRAVITY_BRIDGE_DEFAULT_SENDER", "opencode")
@@ -64,6 +77,26 @@ def test_config_precedence_and_mutations(tmp_path: Path, monkeypatch: pytest.Mon
         set_config_value("client_timeout_s", "-5", cfg_file)
     with pytest.raises(ValueError):
         set_config_value("unknown_key", "abc", cfg_file)
+
+
+def test_health_separates_liveness_from_readiness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ANTIGRAVITY_LS_ADDRESS", raising=False)
+    monkeypatch.delenv("ANTIGRAVITY_CSRF_TOKEN", raising=False)
+    cfg = load_config(
+        tmp_path / "missing.json",
+        bridge_home=str(tmp_path / "home"),
+        gemini_dir=str(tmp_path / ".gemini"),
+        app_data_dir=str(tmp_path / ".gemini" / "antigravity"),
+    )
+    client = AntigravityLocalClient(cfg)
+    h = client.health()
+    assert h["ok"] is False
+    assert h["status"] == "degraded"
+    assert h["sidecar_running"] is True
+    assert h["conversation_service_reachable"] is False
+    assert "next_action" in h
 
 
 def test_projects_resolution_and_transcript_reading(
@@ -154,7 +187,6 @@ def test_projects_resolution_and_transcript_reading(
 
 
 def test_unix_socket_sidecar_and_mcp_roundtrip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # Spin up a tiny mock ConversationService HTTP server
     received: list[tuple[str, dict[str, Any]]] = []
 
     class MockHandler(http.server.BaseHTTPRequestHandler):
@@ -197,7 +229,6 @@ def test_unix_socket_sidecar_and_mcp_roundtrip(tmp_path: Path, monkeypatch: pyte
     monkeypatch.setenv("ANTIGRAVITY_LS_ADDRESS", f"127.0.0.1:{http_port}")
     monkeypatch.setenv("ANTIGRAVITY_CSRF_TOKEN", "test-csrf-token")
 
-    # macOS AF_UNIX path limit is 104 bytes; use a short directory under /tmp
     sock_dir = Path(tempfile.mkdtemp(prefix="agb_", dir="/tmp"))
     sock_path = sock_dir / "b.sock"
     cfg = load_config(
@@ -216,13 +247,16 @@ def test_unix_socket_sidecar_and_mcp_roundtrip(tmp_path: Path, monkeypatch: pyte
     try:
         assert stat.S_IMODE(sock_path.stat().st_mode) == 0o600
 
-        # Direct IPC call
+        health = call_bridge("health", config=cfg)
+        assert health["ok"] is True
+        assert health["status"] == "ready"
+        assert health["conversation_service_reachable"] is True
+
         res = call_bridge("list_sessions", {"only_running": True}, config=cfg)
         assert res["ok"] is True
         assert res["running_count"] == 1
         assert res["sessions"][0]["conversation_id"] == "conv-1"
 
-        # MCP JSON-RPC initialize + tools/list + tools/call
         init_resp = handle_rpc_message(
             {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}},
             config=cfg,
@@ -255,25 +289,94 @@ def test_unix_socket_sidecar_and_mcp_roundtrip(tmp_path: Path, monkeypatch: pyte
         shutil.rmtree(sock_dir, ignore_errors=True)
 
 
-def test_cli_config_and_install_sidecar_dry_run(
+def test_client_config_install_idempotent_toml_comments_and_escaping(tmp_path: Path) -> None:
+    # TOML quoting with spaces and quotes
+    snippet = render_snippet(
+        client="codex",
+        server_name="antigravity-bridge",
+        command='/path/with "quotes" and spaces/antigravity-bridge-mcp',
+        args=["--config", "/tmp/my cfg.json"],
+    )
+    import tomllib
+
+    parsed = tomllib.loads(snippet)
+    assert parsed["mcp_servers"]["antigravity-bridge"]["command"] == '/path/with "quotes" and spaces/antigravity-bridge-mcp'
+
+    # Codex TOML merge preserves comments & existing servers
+    codex_toml = tmp_path / "config.toml"
+    codex_toml.write_text(
+        '# Keep this comment!\nmodel = "gpt-6.3-astra"\n\n[mcp_servers.other]\ncommand = "/bin/other"\nargs = []\n',
+        encoding="utf-8",
+    )
+    dry = install_mcp_client(
+        client="codex",
+        server_name="antigravity-bridge",
+        command="/usr/local/bin/antigravity-bridge-mcp",
+        config_path=codex_toml,
+        dry_run=True,
+    )
+    assert dry.ok is True and dry.action == "dry_run"
+    assert "antigravity-bridge" not in codex_toml.read_text(encoding="utf-8")
+
+    r1 = install_mcp_client(
+        client="codex",
+        server_name="antigravity-bridge",
+        command="/usr/local/bin/antigravity-bridge-mcp",
+        config_path=codex_toml,
+    )
+    assert r1.ok is True and r1.action == "updated"
+    assert r1.backup_path and Path(r1.backup_path).is_file()
+    text = codex_toml.read_text(encoding="utf-8")
+    assert "# Keep this comment!" in text
+    assert "[mcp_servers.other]" in text
+    assert "[mcp_servers.antigravity-bridge]" in text
+
+    # Repeat install is a no-op
+    r2 = install_mcp_client(
+        client="codex",
+        server_name="antigravity-bridge",
+        command="/usr/local/bin/antigravity-bridge-mcp",
+        config_path=codex_toml,
+    )
+    assert r2.ok is True and r2.action == "unchanged" and r2.backup_path is None
+
+    # Different command refuses without --replace
+    r3 = install_mcp_client(
+        client="codex",
+        server_name="antigravity-bridge",
+        command="/opt/new/antigravity-bridge-mcp",
+        config_path=codex_toml,
+    )
+    assert r3.ok is False and r3.action == "conflict"
+
+    # Uninstall removes only targeted server
+    u = uninstall_mcp_client(client="codex", server_name="antigravity-bridge", config_path=codex_toml)
+    assert u.ok is True and u.action == "removed"
+    after = codex_toml.read_text(encoding="utf-8")
+    assert "[mcp_servers.other]" in after
+    assert "antigravity-bridge" not in after
+
+
+def test_cli_doctor_install_sidecar_and_install_mcp(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     cfg_file = tmp_path / "config.json"
+    sock = tmp_path / "b.sock"
+    gemini_dir = tmp_path / ".gemini"
     assert cli_main(["--config", str(cfg_file), "config", "init"]) == 0
-    out = json.loads(capsys.readouterr().out)
-    assert out["ok"] is True
+    capsys.readouterr()
 
-    assert cli_main(["--config", str(cfg_file), "config", "set", "default_sender", "codex"]) == 0
-    assert json.loads(capsys.readouterr().out)["value"] == "codex"
-
+    # install-sidecar propagates --config and --socket
     assert (
         cli_main(
             [
                 "--config",
                 str(cfg_file),
+                "--socket",
+                str(sock),
                 "install-sidecar",
                 "--gemini-dir",
-                str(tmp_path / ".gemini"),
+                str(gemini_dir),
                 "--dry-run",
             ]
         )
@@ -281,10 +384,31 @@ def test_cli_config_and_install_sidecar_dry_run(
     )
     inst = json.loads(capsys.readouterr().out)
     assert inst["ok"] is True
-    assert inst["dry_run"] is True
-    assert inst["manifest"]["display_name"] == "Antigravity Bridge"
-    assert not Path(inst["target"]).exists()
+    assert "--config" in inst["manifest"]["args"]
+    assert "--socket" in inst["manifest"]["args"]
 
-    assert cli_main(["mcp-config", "--client", "codex"]) == 0
-    snippet = capsys.readouterr().out
-    assert "[mcp_servers.antigravity-bridge]" in snippet
+    # doctor --offline works cleanly
+    assert cli_main(["--config", str(cfg_file), "--socket", "/tmp/agb_doc_test.sock", "doctor", "--offline", "--json"]) == 0
+    doc = json.loads(capsys.readouterr().out)
+    assert doc["ok"] is True
+    assert doc["offline"] is True
+
+    # install-mcp dry-run + real write on Antigravity JSON
+    mc = tmp_path / "mcp_config.json"
+    assert (
+        cli_main(
+            [
+                "install-mcp",
+                "--client",
+                "antigravity",
+                "--config-path",
+                str(mc),
+                "--command",
+                "/bin/sh",
+            ]
+        )
+        == 0
+    )
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is True and out["action"] == "created"
+    assert json.loads(mc.read_text(encoding="utf-8"))["mcpServers"]["antigravity-bridge"]["command"] == "/bin/sh"

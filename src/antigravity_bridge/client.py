@@ -22,7 +22,7 @@ def _call_socket(
     params: dict[str, Any],
     *,
     socket_path: Path,
-    timeout: float,
+    timeout: float | None,
     max_rpc_bytes: int,
 ) -> dict[str, Any]:
     if not socket_path.exists():
@@ -74,8 +74,14 @@ def call_bridge(
     """Call the Antigravity sidecar daemon over Unix socket, with direct env fallback if available."""
     cfg = config or load_config()
     eff_params = params or {}
-    eff_timeout = timeout or (
-        cfg.send_timeout_s if action in ("send_message", "start_session") else cfg.client_timeout_s
+    eff_timeout = (
+        timeout
+        if timeout is not None
+        else (
+            cfg.send_timeout_s
+            if action in ("send_message", "start_session")
+            else cfg.client_timeout_s
+        )
     )
 
     try:
@@ -102,11 +108,19 @@ def call_bridge(
         if action == "health":
             diag: dict[str, Any] = {
                 "ok": False,
+                "status": "unreachable",
+                "sidecar_running": False,
                 "bridge_reachable": False,
+                "conversation_service_reachable": False,
+                "messaging_ready": False,
                 "socket_path": str(cfg.socket_path),
                 "socket_exists": cfg.socket_path.exists(),
                 "config_file": str(cfg.config_file),
                 "error": str(sock_err),
+                "next_action": (
+                    "Run `antigravity-bridge install-sidecar`, enable 'antigravity-bridge' in Antigravity, "
+                    "and restart the Antigravity desktop app."
+                ),
             }
             if cfg.state_path.is_file():
                 try:

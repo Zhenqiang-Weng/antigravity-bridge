@@ -19,8 +19,8 @@ from typing import Any
 DEFAULT_CONFIG_PATH = Path.home() / ".config" / "antigravity-bridge" / "config.json"
 
 DEFAULT_MAX_RPC_BYTES = 16 * 1024 * 1024  # 16 MiB
-DEFAULT_CLIENT_TIMEOUT = 30.0
-DEFAULT_SEND_TIMEOUT = 60.0
+DEFAULT_CLIENT_TIMEOUT: float | None = None
+DEFAULT_SEND_TIMEOUT: float | None = None
 DEFAULT_LIST_LIMIT = 25
 DEFAULT_MAX_CHARS_PER_MESSAGE = 2000
 
@@ -51,14 +51,14 @@ CONFIG_SCHEMA: dict[str, dict[str, Any]] = {
         "description": "Optional explicit path to the `agentapi` binary (auto-discovered if omitted).",
     },
     "client_timeout_s": {
-        "type": "float",
+        "type": "optional_float",
         "env": "ANTIGRAVITY_BRIDGE_TIMEOUT_S",
-        "description": "Default IPC timeout in seconds for read/query actions.",
+        "description": "Optional IPC timeout in seconds for read/query actions (null = no timeout cap).",
     },
     "send_timeout_s": {
-        "type": "float",
+        "type": "optional_float",
         "env": "ANTIGRAVITY_BRIDGE_SEND_TIMEOUT_S",
-        "description": "IPC timeout in seconds for send_message and start_session.",
+        "description": "Optional IPC timeout in seconds for send_message and start_session (null = no timeout cap).",
     },
     "max_rpc_bytes": {
         "type": "int",
@@ -125,6 +125,14 @@ def _read_config_file(path: Path) -> dict[str, Any]:
     return raw
 
 
+def _parse_optional_positive_float(raw: Any, name: str) -> float | None:
+    if raw is None:
+        return None
+    if isinstance(raw, str) and raw.strip().lower() in ("", "null", "none", "unlimited"):
+        return None
+    return _parse_positive_float(raw, name)
+
+
 @dataclass(frozen=True)
 class BridgeConfig:
     """Resolved runtime configuration for antigravity-bridge."""
@@ -134,8 +142,8 @@ class BridgeConfig:
     gemini_dir: Path
     app_data_dir: Path
     agentapi_bin: str | None = None
-    client_timeout_s: float = DEFAULT_CLIENT_TIMEOUT
-    send_timeout_s: float = DEFAULT_SEND_TIMEOUT
+    client_timeout_s: float | None = DEFAULT_CLIENT_TIMEOUT
+    send_timeout_s: float | None = DEFAULT_SEND_TIMEOUT
     max_rpc_bytes: int = DEFAULT_MAX_RPC_BYTES
     default_sender: str | None = None
     default_list_limit: int = DEFAULT_LIST_LIMIT
@@ -234,11 +242,11 @@ def load_config(
     agentapi_raw = _pick("agentapi_bin", "ANTIGRAVITY_AGENTAPI_BIN", None)
     agentapi_bin = str(Path(str(agentapi_raw)).expanduser()) if agentapi_raw else None
 
-    client_timeout_s = _parse_positive_float(
+    client_timeout_s = _parse_optional_positive_float(
         _pick("client_timeout_s", "ANTIGRAVITY_BRIDGE_TIMEOUT_S", DEFAULT_CLIENT_TIMEOUT),
         "client_timeout_s",
     )
-    send_timeout_s = _parse_positive_float(
+    send_timeout_s = _parse_optional_positive_float(
         _pick("send_timeout_s", "ANTIGRAVITY_BRIDGE_SEND_TIMEOUT_S", DEFAULT_SEND_TIMEOUT),
         "send_timeout_s",
     )
@@ -292,6 +300,8 @@ def parse_config_value(key: str, raw_value: str) -> Any:
     stripped = raw_value.strip()
     if kind in ("optional_path", "optional_str") and stripped.lower() in ("", "null", "none"):
         return None
+    if kind == "optional_float":
+        return _parse_optional_positive_float(stripped, key)
     if kind == "float":
         return _parse_positive_float(stripped, key)
     if kind == "int":
