@@ -4,6 +4,8 @@
 
 [English](README.md) | [中文](README_zh.md)
 
+[![CI](https://github.com/Zhenqiang-Weng/antigravity-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/Zhenqiang-Weng/antigravity-bridge/actions/workflows/ci.yml) [![antigravity-bridge MCP server](https://glama.ai/mcp/servers/Zhenqiang-Weng/antigravity-bridge/badges/score.svg)](https://glama.ai/mcp/servers/Zhenqiang-Weng/antigravity-bridge)
+
 ![antigravity-bridge](docs/social-preview.png)
 
 **Let Codex CLI, Claude Code, Cursor, OpenCode, or local scripts inspect your running Google Antigravity sessions, read transcripts, and send follow-up messages — with zero third-party runtime dependencies.**
@@ -164,6 +166,13 @@ cd antigravity-bridge
 uv sync
 uv run pytest -v
 ```
+
+## Inspect on Glama
+
+View `antigravity-bridge` on the [Glama MCP Server Directory](https://glama.ai/mcp/servers/Zhenqiang-Weng/antigravity-bridge) to:
+
+- browse the server's tools and check its quality score
+- test the server online using [MCP Inspector](https://glama.ai/mcp/inspector)
 
 ## License
 

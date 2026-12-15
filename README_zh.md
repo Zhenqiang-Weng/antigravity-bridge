@@ -2,6 +2,8 @@
 
 [English](README.md) | [中文](README_zh.md)
 
+[![CI](https://github.com/Zhenqiang-Weng/antigravity-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/Zhenqiang-Weng/antigravity-bridge/actions/workflows/ci.yml) [![antigravity-bridge MCP server](https://glama.ai/mcp/servers/Zhenqiang-Weng/antigravity-bridge/badges/score.svg)](https://glama.ai/mcp/servers/Zhenqiang-Weng/antigravity-bridge)
+
 ![antigravity-bridge](docs/social-preview.png)
 
 **零第三方运行时依赖的本地 Unix-Socket Sidecar + Stdio MCP Server + CLI，让 Codex CLI、Claude Code、Cursor、OpenCode 或本地脚本直接查看正在运行的 Google Antigravity 会话、读取对话进度并发送消息。**
@@ -83,6 +85,13 @@ antigravity-bridge config show
 antigravity-bridge config set default_sender codex
 antigravity-bridge config keys
 ```
+
+## 在 Glama 上浏览与测试
+
+访问 [Glama MCP 服务器页面](https://glama.ai/mcp/servers/Zhenqiang-Weng/antigravity-bridge) 即可：
+
+- 浏览全部工具定义并查看质量评分
+- 使用 [MCP Inspector](https://glama.ai/mcp/inspector) 在线检查工具结构
 
 ## 开源协议
 
