@@ -2,6 +2,8 @@
 
 [English](README.md) | [中文](README_zh.md)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-zhenqiang-weng-antigravity-bridge-eed8e8ef/badge.svg)](https://www.tensorblock.co/mcp/servers/github-zhenqiang-weng-antigravity-bridge-eed8e8ef)
+
 [![CI](https://github.com/Zhenqiang-Weng/antigravity-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/Zhenqiang-Weng/antigravity-bridge/actions/workflows/ci.yml) [![antigravity-bridge MCP server](https://glama.ai/mcp/servers/Zhenqiang-Weng/antigravity-bridge/badges/score.svg)](https://glama.ai/mcp/servers/Zhenqiang-Weng/antigravity-bridge)
 
 ![antigravity-bridge](docs/social-preview.png)
